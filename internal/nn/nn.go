@@ -1,75 +1,35 @@
 package nn
 
 import (
+	"autograd/internal/tensor"
 	"autograd/internal/value"
-	"fmt"
 )
 
-const LEARNING_RATE = 0.1
-
-type Neuron struct {
-	bias    *value.Value
-	params  []*value.Value
-	Forward func(input []*value.Value) *value.Value
-}
-
-type NeuronCfg struct {
-	Bias    float64
-	Params  []*value.Value
-	Forward func(input []*value.Value) *value.Value
-}
-
-func (n *Neuron) Params() []*value.Value {
-	return n.params
-}
-
-func (n *Neuron) Bias() *value.Value {
-	return n.bias
-}
-
-func (n *Neuron) UpdateParams() {
-	for i, p := range n.params {
-		n.params[i].Data -= p.Grad * LEARNING_RATE
-	}
-
-	n.bias.Data -= n.bias.Grad * LEARNING_RATE
-}
-
-func NewNeuron(cfg NeuronCfg) *Neuron {
-	return &Neuron{
-		bias:    value.NewValue(cfg.Bias, "bias"),
-		params:  cfg.Params,
-		Forward: cfg.Forward,
-	}
-}
+const LEARNING_RATE = 0.4
 
 type Layer struct {
-	neurons []*Neuron
+	Weights *value.Value
+	Bias    *value.Value
+	Forward func(input *value.Value) *value.Value
 }
 
-type LayerCfg struct {
-	Neurons []*Neuron
-}
-
-func NewLayer(cfg LayerCfg) *Layer {
+func NewLayer(weights *value.Value, outSize int) *Layer {
 	return &Layer{
-		neurons: cfg.Neurons,
+		Weights: weights,
+		Bias: &value.Value{
+			Data:  tensor.NewTensor([]int{1, outSize}, make([]float64, outSize)),
+			Grad:  tensor.NewTensor([]int{1, outSize}, make([]float64, outSize)),
+			Label: "Bias",
+		},
 	}
-}
-
-func (l *Layer) Forward(input []*value.Value) []*value.Value {
-	var vals []*value.Value
-	for _, n := range l.neurons {
-		vals = append(vals, n.Forward(input))
-	}
-
-	return vals
 }
 
 func (l *Layer) UpdateWeights() {
-	for _, n := range l.neurons {
-		n.UpdateParams()
-	}
+	l.Weights.Data = l.Weights.Data.ApplyBinary(&l.Weights.Grad, func(x, y float64) float64 { return x - (y * LEARNING_RATE) })
+	l.Bias.Data = l.Bias.Data.ApplyBinary(&l.Bias.Grad, func(x, y float64) float64 { return x - (y * LEARNING_RATE) })
+
+	l.Weights.Grad.Data = make([]float64, len(l.Weights.Grad.Data))
+	l.Bias.Grad.Data = make([]float64, len(l.Bias.Grad.Data))
 }
 
 type MLP struct {
@@ -86,13 +46,8 @@ func NewMLP(cfg MLPCfg) *MLP {
 	}
 }
 
-func (mlp *MLP) Inference(input []float64) []*value.Value {
-	var vals []*value.Value
-	for i, v := range input {
-		vals = append(vals, value.NewValue(v, fmt.Sprintf("x%d", i)))
-	}
-
-	nextInput := vals
+func (mlp *MLP) Inference(input *value.Value) *value.Value {
+	nextInput := input
 
 	for _, l := range mlp.layers {
 		nextInput = l.Forward(nextInput)
