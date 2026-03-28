@@ -1,0 +1,7 @@
+HarryPotter/
+internal/training/
+.DS_Store
+weights*.json
+*.prof
+inference
+train
